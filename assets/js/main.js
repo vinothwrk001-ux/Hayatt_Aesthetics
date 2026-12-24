@@ -156,6 +156,29 @@
     });
   }
 
+  // Horizontal Doctors Carousel (< > buttons on mobile)
+  const doctorsTrack = document.querySelector('.doctors-track');
+  if (doctorsTrack) {
+    const dPrev = document.querySelector('.doctors-prev');
+    const dNext = document.querySelector('.doctors-next');
+    const dStep = () => {
+      const card = doctorsTrack.querySelector('.doctor-card');
+      return card ? card.offsetWidth + 16 : 320;
+    };
+    const dMove = (dir) => {
+      const max = doctorsTrack.scrollWidth - doctorsTrack.clientWidth;
+      if (dir > 0 && doctorsTrack.scrollLeft >= max - 8) {
+        doctorsTrack.scrollTo({ left: 0, behavior: 'smooth' });
+      } else if (dir < 0 && doctorsTrack.scrollLeft <= 8) {
+        doctorsTrack.scrollTo({ left: max, behavior: 'smooth' });
+      } else {
+        doctorsTrack.scrollBy({ left: dir * dStep(), behavior: 'smooth' });
+      }
+    };
+    if (dPrev) dPrev.addEventListener('click', () => dMove(-1));
+    if (dNext) dNext.addEventListener('click', () => dMove(1));
+  }
+
   // Scrollable Reviews Carousel (arrows + pagination dots + gentle auto-scroll)
   const reviewsTrack = document.querySelector('.reviews-track');
   if (reviewsTrack) {
@@ -241,6 +264,16 @@
       }, 4000);
     }
   }
+
+  // Apple-style Footer Accordion (mobile <= 768px)
+  document.querySelectorAll('.footer-col-toggle').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (window.innerWidth > 768) return;
+      const col = btn.closest('.footer-col');
+      const isOpen = col.classList.toggle('open');
+      btn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+    });
+  });
 
   // FAQ Accordion
   document.querySelectorAll('.faq-question').forEach((btn) => {
