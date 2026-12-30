@@ -1,6 +1,8 @@
 User-agent: *
 Allow: /
+Disallow: /admin/
 Disallow: /api/
+Disallow: /config/
 Disallow: /storage/
 
 Sitemap: https://hayattaesthetics.com/sitemap.xml

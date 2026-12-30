@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/lib/auth.php';
 require_once __DIR__ . '/lib/blog_builder.php';
+require_once __DIR__ . '/lib/image_optimizer.php';
 admin_require_login();
 
 $blogs = admin_load_blogs();
@@ -28,36 +29,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && admin_verify_csrf()) {
             exit;
         }
 
-        // Handle optional featured image upload
+        // Handle optional featured image upload -> auto-convert to WebP
+        $imgNote = '';
         if (!empty($_FILES['image']['name']) && is_uploaded_file($_FILES['image']['tmp_name'])) {
-            $ext = strtolower(pathinfo($_FILES['image']['name'], PATHINFO_EXTENSION));
-            $allowed = ['jpg', 'jpeg', 'png', 'webp'];
-            if (!in_array($ext, $allowed, true)) {
-                admin_flash('error', 'Image must be JPG, PNG, or WebP.');
-                header('Location: blogs.php?new=1');
-                exit;
-            }
-            if ($_FILES['image']['size'] > 5 * 1024 * 1024) {
-                admin_flash('error', 'Image must be smaller than 5 MB.');
-                header('Location: blogs.php?new=1');
-                exit;
-            }
-            $allowedMimes = ['image/jpeg', 'image/png', 'image/webp'];
-            $imgInfo = @getimagesize($_FILES['image']['tmp_name']);
-            $finfo = function_exists('finfo_open') ? finfo_open(FILEINFO_MIME_TYPE) : false;
-            $realMime = $finfo ? finfo_file($finfo, $_FILES['image']['tmp_name']) : ($imgInfo['mime'] ?? '');
-            if ($finfo) finfo_close($finfo);
-            if (!$imgInfo || !in_array($realMime, $allowedMimes, true)) {
-                hayatt_log_security('upload_blocked', "Blocked invalid upload ($realMime) on blog save.", 'danger');
-                admin_flash('error', 'Invalid image file. Only genuine JPG, PNG, or WebP images are allowed.');
-                header('Location: blogs.php?new=1');
-                exit;
-            }
             $blogImgDir = $siteRoot . '/assets/images/blog';
-            if (!is_dir($blogImgDir)) mkdir($blogImgDir, 0755, true);
-            $fileName = $slug . '-' . time() . '.' . $ext;
-            if (move_uploaded_file($_FILES['image']['tmp_name'], $blogImgDir . '/' . $fileName)) {
-                $imgPath = 'assets/images/blog/' . $fileName;
+            $opt = hayatt_save_as_webp($_FILES['image']['tmp_name'], $blogImgDir, $slug . '-' . time(), 1600, 82);
+            if (!$opt['ok']) {
+                hayatt_log_security('upload_blocked', "Blocked invalid upload on blog save: {$opt['error']}", 'danger');
+                admin_flash('error', $opt['error']);
+                header('Location: blogs.php?new=1');
+                exit;
+            }
+            $imgPath = 'assets/images/blog/' . $opt['file_name'];
+            if ($opt['converted']) {
+                $savedPct = $opt['orig_bytes'] > 0 ? round((1 - ($opt['new_bytes'] / $opt['orig_bytes'])) * 100) : 0;
+                $imgNote = " Featured image auto-converted to WebP ({$opt['driver']}, saved {$savedPct}%).";
+            } else {
+                $imgNote = " Image saved ({$opt['driver']}).";
             }
         }
 
@@ -100,7 +88,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && admin_verify_csrf()) {
         admin_save_blogs($blogs);
         hayatt_rebuild_blogs($siteRoot, $blogs, $deleteOld);
         hayatt_log_security('blog_saved', "Saved blog post '$slug'.", 'info');
-        admin_flash('success', 'Blog post saved and static HTML pages + sitemap.xml updated.');
+        admin_flash('success', 'Blog post saved and static HTML pages + sitemap.xml updated.' . $imgNote);
         header('Location: blogs.php');
         exit;
     }
@@ -147,6 +135,7 @@ $flash = admin_get_flash();
       <a href="index.php">Dashboard</a>
       <a href="enquiries.php">Enquiries</a>
       <a href="blogs.php" class="active">Blog Posts (<?= count($blogs) ?>)</a>
+      <a href="images.php">Media &amp; WebP</a>
       <a href="security.php">Security Log</a>
       <a href="settings.php">SMTP &amp; Password</a>
       <a href="../" target="_blank">View Website &nearr;</a>
@@ -194,7 +183,7 @@ $flash = admin_get_flash();
           </div>
 
           <div class="form-group">
-            <label for="image">Featured Image (JPG / PNG / WebP, max 5 MB)</label>
+            <label for="image">Featured Image (JPG / PNG / WebP &rarr; auto-converted to WebP, max 8 MB)</label>
             <input class="form-control" id="image" name="image" type="file" accept=".jpg,.jpeg,.png,.webp">
             <?php if (!empty($editing['image'])): ?>
               <div class="hint">Current: <code><?= e($editing['image']) ?></code></div>

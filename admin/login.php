@@ -9,28 +9,34 @@ $error = '';
 $ip = hayatt_client_ip();
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $lock = hayatt_rate_check('admin_login', $ip, 5, 900);
-    if (!$lock['allowed']) {
-        $mins = (int)ceil($lock['retry_after'] / 60);
+    $user = trim((string)($_POST['username'] ?? ''));
+    $lockIp = hayatt_rate_check('admin_login_ip', $ip, 5, 900);
+    $lockUser = $user !== '' ? hayatt_rate_check('admin_login_user', strtolower($user), 5, 900) : ['allowed' => true, 'retry_after' => 0];
+    if (!$lockIp['allowed'] || !$lockUser['allowed']) {
+        $retry = max($lockIp['retry_after'], $lockUser['retry_after']);
+        $mins = (int)ceil($retry / 60);
         $error = "Too many failed login attempts. Account locked for {$mins} minute(s).";
-        hayatt_log_security('login_locked', "Blocked login attempt during lockout ({$mins}m remaining).", 'danger', 'guest');
+        hayatt_log_security('login_locked', "Blocked login attempt during lockout ({$mins}m remaining).", 'danger', $user ?: 'guest');
     } elseif (!admin_verify_csrf()) {
         $error = 'Invalid session token. Please try again.';
         hayatt_log_security('login_csrf_fail', 'Invalid CSRF token on login form.', 'warn', 'guest');
     } else {
-        $user = trim((string)($_POST['username'] ?? ''));
         $pass = (string)($_POST['password'] ?? '');
         $cfg = admin_config();
         if ($user === $cfg['username'] && password_verify($pass, $cfg['password_hash'])) {
-            hayatt_rate_clear('admin_login', $ip);
+            hayatt_rate_clear('admin_login_ip', $ip);
+            hayatt_rate_clear('admin_login_user', strtolower($user));
             session_regenerate_id(true);
             $_SESSION['hayatt_admin_user'] = $user;
+            $_SESSION['hayatt_ua'] = admin_ua_fingerprint();
             $_SESSION['hayatt_last_activity'] = time();
             hayatt_log_security('login_success', 'Admin signed in successfully.', 'info', $user);
             header('Location: index.php');
             exit;
         }
-        $attempts = hayatt_rate_hit('admin_login', $ip, 900);
+        $attemptsIp = hayatt_rate_hit('admin_login_ip', $ip, 900);
+        $attemptsUser = $user !== '' ? hayatt_rate_hit('admin_login_user', strtolower($user), 900) : 0;
+        $attempts = max($attemptsIp, $attemptsUser);
         $remaining = max(0, 5 - $attempts);
         hayatt_log_security('login_failed', "Failed login for username '{$user}' (attempt {$attempts}/5).", $attempts >= 5 ? 'danger' : 'warn', $user ?: 'guest');
         $error = $attempts >= 5

@@ -12,7 +12,11 @@
  */
 
 require_once __DIR__ . '/security_helper.php';
+@ini_set('display_errors', '0');
+@ini_set('log_errors', '1');
 header('Content-Type: application/json; charset=UTF-8');
+header('X-Content-Type-Options: nosniff');
+header('Cache-Control: no-store, private');
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     http_response_code(405);

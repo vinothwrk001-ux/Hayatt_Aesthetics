@@ -1,12 +1,23 @@
 <?php
 require_once dirname(__DIR__, 2) . '/api/security_helper.php';
 
+// Runtime hardening for all admin pages
+@ini_set('display_errors', '0');
+@ini_set('log_errors', '1');
+@ini_set('session.use_strict_mode', '1');
+@ini_set('session.use_only_cookies', '1');
+header('X-Robots-Tag: noindex, nofollow, noarchive');
+header('Cache-Control: no-store, no-cache, must-revalidate, private');
+header('Pragma: no-cache');
+header('X-Content-Type-Options: nosniff');
+header('X-Frame-Options: DENY');
+
 if (session_status() === PHP_SESSION_NONE) {
     $isHttps = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') || (($_SERVER['SERVER_PORT'] ?? '') == '443');
     session_set_cookie_params([
         'httponly' => true,
         'secure'   => $isHttps,
-        'samesite' => 'Lax',
+        'samesite' => 'Strict',
     ]);
     session_start();
 }
@@ -36,8 +47,21 @@ function admin_validate_password(string $pass): ?string {
     return null;
 }
 
+function admin_ua_fingerprint(): string {
+    return hash('sha256', (string)($_SERVER['HTTP_USER_AGENT'] ?? 'unknown'));
+}
+
 function admin_is_logged_in(): bool {
     if (empty($_SESSION['hayatt_admin_user'])) return false;
+    // Bind session to browser User-Agent to mitigate cookie replay/hijacking
+    $savedUa = (string)($_SESSION['hayatt_ua'] ?? '');
+    if ($savedUa !== '' && !hash_equals($savedUa, admin_ua_fingerprint())) {
+        $user = $_SESSION['hayatt_admin_user'];
+        $_SESSION = [];
+        session_destroy();
+        hayatt_log_security('session_hijack_blocked', 'Session User-Agent mismatch detected; session terminated.', 'danger', $user);
+        return false;
+    }
     $last = (int)($_SESSION['hayatt_last_activity'] ?? 0);
     if ($last > 0 && (time() - $last) > ADMIN_IDLE_TIMEOUT) {
         $user = $_SESSION['hayatt_admin_user'];
@@ -65,6 +89,16 @@ function admin_csrf_token(): string {
 }
 
 function admin_verify_csrf(): bool {
+    // Defense-in-depth: validate Same-Origin header if sent by browser
+    $host = strtolower((string)($_SERVER['HTTP_HOST'] ?? ''));
+    if (!empty($_SERVER['HTTP_ORIGIN']) && $host !== '') {
+        $originHost = strtolower((string)parse_url($_SERVER['HTTP_ORIGIN'], PHP_URL_HOST));
+        $hostOnly = strtolower(explode(':', $host)[0]);
+        if ($originHost !== '' && $originHost !== $hostOnly) {
+            hayatt_log_security('origin_mismatch', "Blocked cross-origin POST from {$_SERVER['HTTP_ORIGIN']}", 'danger', $_SESSION['hayatt_admin_user'] ?? 'guest');
+            return false;
+        }
+    }
     $sent = (string)($_POST['csrf_token'] ?? '');
     return $sent !== '' && hash_equals(admin_csrf_token(), $sent);
 }

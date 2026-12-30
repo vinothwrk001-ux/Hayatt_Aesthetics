@@ -11,10 +11,13 @@ function hayatt_slugify(string $text): string {
     return $s !== '' ? $s : 'post-' . time();
 }
 
-function hayatt_render_blog_shell(string $base, string $title, string $desc, string $body): string {
+function hayatt_render_blog_shell(string $base, string $title, string $desc, string $body, string $urlPath = '', string $ogImgRel = '', string $extraHead = ''): string {
     $t = htmlspecialchars($title, ENT_QUOTES, 'UTF-8');
     $d = htmlspecialchars($desc, ENT_QUOTES, 'UTF-8');
+    $siteUrl = 'https://hayattaesthetics.com/';
+    $canonical = $siteUrl . ltrim($urlPath, '/');
     $logo = $base . 'assets/images/2026/07/5ab118c8-e4d9-4cc3-9dbe-7aafff33ef71.jpeg';
+    $ogImg = $ogImgRel !== '' ? $siteUrl . ltrim($ogImgRel, '/') : $siteUrl . 'assets/images/2026/07/5ab118c8-e4d9-4cc3-9dbe-7aafff33ef71.jpeg';
     $footerLogo = $base . 'assets/images/2026/07/5ab118c8-e4d9-4cc3-9dbe-7aafff33ef71-removebg-preview.png';
     $whitecoats = $base . 'assets/images/2026/07/Whitecoats-Logo-2.png';
     $favicon = $base . 'assets/images/2026/07/cropped-download-31.jpg';
@@ -27,10 +30,21 @@ function hayatt_render_blog_shell(string $base, string $title, string $desc, str
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{$t}</title>
   <meta name="description" content="{$d}">
+  <link rel="canonical" href="{$canonical}">
+  <meta name="robots" content="index, follow">
+  <meta name="theme-color" content="#0e0d0b">
   <meta property="og:title" content="{$t}">
   <meta property="og:description" content="{$d}">
   <meta property="og:type" content="article">
-  <meta property="og:image" content="{$logo}">
+  <meta property="og:url" content="{$canonical}">
+  <meta property="og:site_name" content="Hayatt Aesthetics">
+  <meta property="og:locale" content="en_IN">
+  <meta property="og:image" content="{$ogImg}">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="{$t}">
+  <meta name="twitter:description" content="{$d}">
+  <meta name="twitter:image" content="{$ogImg}">
+  {$extraHead}
   <link rel="icon" href="{$favicon}">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -207,7 +221,33 @@ HTML;
         if (!is_dir($postDir)) mkdir($postDir, 0755, true);
         $seoTitle = $p['seo_title'] ?: ($p['title'] . ' | Hayatt Aesthetics');
         $seoDesc  = $p['seo_desc'] ?: mb_substr(strip_tags((string)$p['content']), 0, 155);
-        file_put_contents($postDir . '/index.html', hayatt_render_blog_shell('../../', $seoTitle, $seoDesc, $body));
+        $siteUrl  = 'https://hayattaesthetics.com/';
+        $postUrl  = $siteUrl . 'blogs/' . $slug . '/';
+        $logoAbs  = $siteUrl . 'assets/images/2026/07/5ab118c8-e4d9-4cc3-9dbe-7aafff33ef71.jpeg';
+        $ogAbs    = $imgRel !== '' ? $siteUrl . $imgRel : $logoAbs;
+        $bcJson   = json_encode([
+            '@context' => 'https://schema.org',
+            '@type' => 'BreadcrumbList',
+            'itemListElement' => [
+                ['@type' => 'ListItem', 'position' => 1, 'name' => 'Home', 'item' => $siteUrl],
+                ['@type' => 'ListItem', 'position' => 2, 'name' => 'Blogs', 'item' => $siteUrl . 'blogs/'],
+                ['@type' => 'ListItem', 'position' => 3, 'name' => $seoTitle, 'item' => $postUrl],
+            ],
+        ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        $bpJson = json_encode([
+            '@context' => 'https://schema.org',
+            '@type' => 'BlogPosting',
+            'headline' => (string)$p['title'],
+            'description' => $seoDesc,
+            'image' => $ogAbs,
+            'datePublished' => (string)($p['date'] ?? date('Y-m-d')),
+            'dateModified' => (string)($p['date'] ?? date('Y-m-d')),
+            'mainEntityOfPage' => ['@type' => 'WebPage', '@id' => $postUrl],
+            'author' => ['@type' => 'Organization', 'name' => 'Hayatt Aesthetics'],
+            'publisher' => ['@type' => 'Organization', 'name' => 'Hayatt Aesthetics', 'logo' => ['@type' => 'ImageObject', 'url' => $logoAbs]],
+        ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        $extraHead = "<script type=\"application/ld+json\">{$bcJson}</script>\n  <script type=\"application/ld+json\">{$bpJson}</script>";
+        file_put_contents($postDir . '/index.html', hayatt_render_blog_shell('../../', $seoTitle, $seoDesc, $body, 'blogs/' . $slug . '/', $imgRel, $extraHead));
     }
 
     $listingBody = <<<HTML
@@ -229,19 +269,22 @@ HTML;
       </div>
     </section>
 HTML;
-    file_put_contents($siteRoot . '/blogs/index.html', hayatt_render_blog_shell('../', 'Blogs | Hayatt Aesthetics Karaikal', 'Health, dental, ENT, hair, and skin care articles from Hayatt Aesthetics, Karaikal.', $listingBody));
+    file_put_contents($siteRoot . '/blogs/index.html', hayatt_render_blog_shell('../', 'Blogs | Hayatt Aesthetics Karaikal', 'Health, dental, ENT, hair, and skin care articles from Hayatt Aesthetics, Karaikal.', $listingBody, 'blogs/'));
 
-    // Update sitemap.xml
+    // Update sitemap.xml with <lastmod>
     $baseUrl = 'https://hayattaesthetics.com/';
-    $urls = ['', 'about-us/', 'dental-services/', 'ent-services/', 'facial-plastic-services/', 'doctors/', 'blogs/', 'gallery/', 'contact-us/'];
+    $today = date('Y-m-d');
+    $entries = [['u' => '', 'd' => $today, 'p' => '1.0']];
+    foreach (['about-us/', 'dental-services/', 'ent-services/', 'facial-plastic-services/', 'doctors/', 'blogs/', 'gallery/', 'contact-us/'] as $pg) {
+        $entries[] = ['u' => $pg, 'd' => $today, 'p' => '0.8'];
+    }
     foreach ($blogs as $p) {
         $slug = preg_replace('/[^a-z0-9\-]/', '', strtolower((string)$p['slug']));
-        if ($slug !== '') $urls[] = 'blogs/' . $slug . '/';
+        if ($slug !== '') $entries[] = ['u' => 'blogs/' . $slug . '/', 'd' => ($p['date'] ?? $today), 'p' => '0.7'];
     }
     $xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n";
-    foreach ($urls as $u) {
-        $prio = ($u === '') ? '1.0' : (strpos($u, 'blogs/') === 0 && strlen($u) > 6 ? '0.7' : '0.8');
-        $xml .= "  <url><loc>{$baseUrl}{$u}</loc><priority>{$prio}</priority></url>\n";
+    foreach ($entries as $e) {
+        $xml .= "  <url><loc>{$baseUrl}{$e['u']}</loc><lastmod>{$e['d']}</lastmod><priority>{$e['p']}</priority></url>\n";
     }
     $xml .= "</urlset>\n";
     file_put_contents($siteRoot . '/sitemap.xml', $xml);

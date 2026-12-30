@@ -26,6 +26,7 @@ $flash = admin_get_flash();
       <a href="index.php" class="active">Dashboard</a>
       <a href="enquiries.php">Enquiries<?= $newCount ? " ($newCount)" : '' ?></a>
       <a href="blogs.php">Blog Posts (<?= count($blogs) ?>)</a>
+      <a href="images.php">Media &amp; WebP</a>
       <a href="security.php">Security Log</a>
       <a href="settings.php">SMTP &amp; Password</a>
       <a href="../" target="_blank">View Website &nearr;</a>

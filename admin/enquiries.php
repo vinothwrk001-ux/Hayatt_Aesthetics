@@ -68,6 +68,7 @@ $newCount = count(array_filter($enquiries, fn($r) => ($r['status'] ?? 'new') ===
       <a href="index.php">Dashboard</a>
       <a href="enquiries.php" class="active">Enquiries<?= $newCount ? " ($newCount)" : '' ?></a>
       <a href="blogs.php">Blog Posts</a>
+      <a href="images.php">Media &amp; WebP</a>
       <a href="security.php">Security Log</a>
       <a href="settings.php">SMTP &amp; Password</a>
       <a href="../" target="_blank">View Website &nearr;</a>
